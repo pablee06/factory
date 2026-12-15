@@ -9,18 +9,18 @@ Cloud-first web app for trend discovery, AI-assisted Reel scripts, multi-scene v
 - YouTube Data API search for recent, highly viewed videos.
 - Google Trends related rising queries through SerpAPI.
 - Gemini 2.5 Flash generates a German Reel concept, hook, caption, hashtags, voiceover text and scene prompts.
-- Replicate starts one video generation prediction per storyboard scene. Up to 12 scenes are supported.
-- Shotstack assembles the generated scene clips into a vertical MP4 with scene text overlays.
+- Agnes AI starts one video generation prediction per storyboard scene. Up to 12 scenes are supported.
+- FFmpeg / browserseitiger Videoschnitt assembles the generated scene clips into a vertical MP4 with scene text overlays.
 - Video review and explicit approval step before Instagram publishing.
 - Instagram Graph API Reels container creation and publishing.
 
 ## Important limitations (read before deploying)
 
 - Video generation and rendering are paid services in normal production use. This is not a free unlimited video generator.
-- The default Replicate input is `{ "prompt": "...", "duration": 5, "aspect_ratio": "9:16" }`. Model input schemas differ. If your chosen Replicate model expects different fields, enter a JSON object in **Replicate Input JSON** in Settings. Use `{{prompt}}` and `{{duration}}` placeholders, for example: `{"prompt":"{{prompt}}","duration":5,"aspect_ratio":"9:16"}`.
+- The default Agnes AI input is `{ "prompt": "...", "duration": 5, "aspect_ratio": "9:16" }`. Model input schemas differ. If your chosen Agnes AI model expects different fields, enter a JSON object in **Agnes AI Input JSON** in Settings. Use `{{prompt}}` and `{{duration}}` placeholders, for example: `{"prompt":"{{prompt}}","duration":5,"aspect_ratio":"9:16"}`.
 - Generated clips are currently five seconds each. The finished timeline is assembled from the scene clips. Actual duration is therefore approximately 5 seconds × number of scenes, not an exact time-stretch to 30/45/60 seconds.
 - Gemini writes voiceover text, but automatic voice synthesis is not connected in this release. The generated clip sequence and on-screen scene text are rendered; add a TTS provider in a later release for narrated audio.
-- Shotstack's render URL is used as the public video URL for Instagram. Shotstack temporary URLs can expire; publish promptly after review or configure permanent asset hosting in your Shotstack account.
+- FFmpeg / browserseitiger Videoschnitt's render URL is used as the public video URL for Instagram. FFmpeg / browserseitiger Videoschnitt temporary URLs can expire; publish promptly after review or configure permanent asset hosting in your FFmpeg / browserseitiger Videoschnitt account.
 - Instagram publishing requires a Professional account, Meta app setup, the correct publishing permissions, a valid access token and a reachable public HTTPS video URL. Meta may require app review for public use.
 - YouTube/Google Trends results depend on the provider API's coverage and quotas. No trend score is fabricated when the provider does not supply one.
 - The app is designed as a single-admin private workspace, not a multi-user SaaS product.
@@ -59,11 +59,11 @@ Generate the encryption key with `openssl rand -hex 32` on any trusted terminal,
 | Google Gemini | Script and storyboard | https://aistudio.google.com/app/apikey |
 | YouTube Data API v3 | YouTube trend discovery | https://console.cloud.google.com/apis/credentials |
 | SerpAPI | Google Trends related queries | https://serpapi.com/manage-api-key |
-| Replicate | AI video scenes | https://replicate.com/account/api-tokens |
-| Shotstack | Assemble/render final MP4 | https://dashboard.shotstack.io/ |
+| Agnes AI | AI video scenes | https://replicate.com/account/api-tokens |
+| FFmpeg / browserseitiger Videoschnitt | Assemble/render final MP4 | https://dashboard.shotstack.io/ |
 | Meta | Instagram Reels publishing | https://developers.facebook.com/ |
 
-At least Gemini, Replicate and Shotstack are needed for the complete production flow. YouTube and SerpAPI are alternative/combined trend sources. Instagram keys are only needed when you want to publish.
+At least Gemini, Agnes AI and FFmpeg / browserseitiger Videoschnitt are needed for the complete production flow. YouTube and SerpAPI are alternative/combined trend sources. Instagram keys are only needed when you want to publish.
 
 ### 4. Instagram setup
 
@@ -79,8 +79,8 @@ At least Gemini, Replicate and Shotstack are needed for the complete production 
 
 1. Open **Trend Radar**, search a niche or topic.
 2. Choose a trend and click **Reel-Idee**. Gemini saves a script and scene prompts.
-3. In **Video Studio**, click **KI-Clip starten**. Replicate creates each scene.
-4. Click **Status prüfen** until all scenes finish. The app then queues Shotstack rendering.
+3. In **Video Studio**, click **KI-Clip starten**. Agnes AI creates each scene.
+4. Click **Status prüfen** until all scenes finish. The app then queues FFmpeg / browserseitiger Videoschnitt rendering.
 5. Click **Status prüfen** until the video is ready for review.
 6. Open the video and check it. Click **Freigeben**.
 7. Only then does **Auf Instagram** become available.
@@ -103,3 +103,10 @@ npm run dev
 ```
 
 This app is deployed as a Node.js Next.js app on Vercel. Do not deploy the `app` folder as a static GitHub Pages site: the API routes and secret encryption require a server runtime.
+
+
+## Kostenlose Videogenerierung
+
+Die bisherige Replicate-/Shotstack-Anbindung wurde durch Agnes AI ersetzt. Hinterlege `AGNES_API_KEY` unter **API & Setup**. Die App startet einen asynchronen `agnes-video-v2.0`-Auftrag und fragt ihn über `video_id` ab. Der aktuelle kostenlose Zugang ist begrenzt und kann sich ändern. Die derzeit integrierte Generierung liefert einen einzelnen Clip von rund 18 Sekunden; ein längeres Mehrszenen-Montage-Rendering ist in dieser Version noch nicht enthalten.
+
+Supabase-Migration erneut ausführen bzw. mindestens `alter table public.productions add column if not exists agnes_video_id text;` ausführen.
