@@ -1,112 +1,106 @@
 # AI Trend Factory
 
-Cloud-first web app for trend discovery, AI-assisted Reel scripts, multi-scene video generation, cloud rendering and **manual approval before Instagram publishing**.
+Private Next.js dashboard for trend discovery, German Reel scripts, multi-scene AI video generation and manual review before Instagram publishing.
 
-## What is implemented
+## Implemented
 
-- Password-protected private dashboard.
-- API settings page. Provider keys are encrypted with AES-256-GCM before being stored in Supabase; only connection status is returned to the browser.
-- YouTube Data API search for recent, highly viewed videos.
-- Google Trends related rising queries through SerpAPI.
-- Gemini 2.5 Flash generates a German Reel concept, hook, caption, hashtags, voiceover text and scene prompts.
-- Agnes AI starts one video generation prediction per storyboard scene. Up to 12 scenes are supported.
-- FFmpeg / browserseitiger Videoschnitt assembles the generated scene clips into a vertical MP4 with scene text overlays.
-- Video review and explicit approval step before Instagram publishing.
-- Instagram Graph API Reels container creation and publishing.
+- Password-protected single-admin dashboard.
+- Provider keys encrypted with AES-256-GCM in Supabase.
+- YouTube Data API trend search and optional Google Trends via SerpAPI.
+- Gemini 2.5 Flash script and storyboard generation.
+- Multi-scene asynchronous video generation (one provider task per storyboard scene).
+- Agnes AI (`agnes-video-v2.0`) is the primary video provider.
+- BigModel / Zhipu `CogVideoX-Flash` is the fallback when an Agnes scene task cannot be started.
+- Status polling for all generated scene clips.
+- Explicit approval before Instagram publishing.
+- Instagram Graph API Reels publishing after approval.
 
-## Important limitations (read before deploying)
+## Important: what is not finished yet
 
-- Video generation and rendering are paid services in normal production use. This is not a free unlimited video generator.
-- The default Agnes AI input is `{ "prompt": "...", "duration": 5, "aspect_ratio": "9:16" }`. Model input schemas differ. If your chosen Agnes AI model expects different fields, enter a JSON object in **Agnes AI Input JSON** in Settings. Use `{{prompt}}` and `{{duration}}` placeholders, for example: `{"prompt":"{{prompt}}","duration":5,"aspect_ratio":"9:16"}`.
-- Generated clips are currently five seconds each. The finished timeline is assembled from the scene clips. Actual duration is therefore approximately 5 seconds × number of scenes, not an exact time-stretch to 30/45/60 seconds.
-- Gemini writes voiceover text, but automatic voice synthesis is not connected in this release. The generated clip sequence and on-screen scene text are rendered; add a TTS provider in a later release for narrated audio.
-- FFmpeg / browserseitiger Videoschnitt's render URL is used as the public video URL for Instagram. FFmpeg / browserseitiger Videoschnitt temporary URLs can expire; publish promptly after review or configure permanent asset hosting in your FFmpeg / browserseitiger Videoschnitt account.
-- Instagram publishing requires a Professional account, Meta app setup, the correct publishing permissions, a valid access token and a reachable public HTTPS video URL. Meta may require app review for public use.
-- YouTube/Google Trends results depend on the provider API's coverage and quotas. No trend score is fabricated when the provider does not supply one.
-- The app is designed as a single-admin private workspace, not a multi-user SaaS product.
+This version generates the individual scene clips and tracks their status. It does **not yet assemble the clips into one final MP4**, synthesize the voiceover, mix music, or burn subtitles into the final video. A `clips_ready` production means all scene clips are ready, not that the finished Reel is ready for Instagram. Do not approve/publish those clips as a final Reel.
+
+A reliable free cloud FFmpeg worker is not included. Vercel serverless functions have execution and resource limits; long-running media rendering is not a safe assumption for a free deployment. The final rendering stage needs a separately chosen runtime or a browser-side FFmpeg workflow. This project intentionally does not pretend that a paid rendering API is free.
+
+## Provider notes
+
+### Agnes AI
+
+- Video endpoint: `POST https://apihub.agnes-ai.com/v1/videos`
+- Model: `agnes-video-v2.0`
+- Result polling uses `GET https://apihub.agnes-ai.com/agnesapi?video_id=...&model_name=agnes-video-v2.0`.
+- Each storyboard scene is submitted as its own short vertical clip.
+- Agnes quotas and free access depend on the account and can change. Check the current Agnes console before generating.
+
+### BigModel / Zhipu
+
+- API base: `https://open.bigmodel.cn/api/paas/v4`
+- Create task: `POST /videos/generations`
+- Model: `cogvideox-flash`
+- Poll task: `GET /async-result/{id}`
+- The provider currently lists CogVideoX-Flash as a free model, subject to provider-side rate/concurrency limits and availability. Verify the current official pricing and account eligibility before relying on it.
 
 ## Deploy (Vercel + Supabase)
 
-### 1. Create Supabase database
+### 1. Supabase
 
 1. Create a Supabase project.
 2. Open **SQL Editor**.
-3. Run the complete contents of `supabase/schema.sql`.
+3. Run the complete `supabase/schema.sql`.
 4. Copy the Project URL and the `service_role` key from Project Settings → API. Keep the service role key private.
 
-### 2. Deploy to Vercel
+### 2. Vercel
 
-1. Push this folder to a new GitHub repository.
-2. Import that repository in Vercel.
-3. Add these environment variables in Vercel → Project → Settings → Environment Variables:
+Set these environment variables:
 
-| Variable | Value |
+| Variable | Description |
 |---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | Supabase Project URL |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase service_role key |
-| `ADMIN_PASSWORD` | A strong, unique admin password |
-| `ENCRYPTION_KEY` | 64 hexadecimal characters (32 random bytes) |
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase service-role key |
+| `ADMIN_PASSWORD` | Strong, unique admin password |
+| `ENCRYPTION_KEY` | Exactly 64 hexadecimal characters (32 random bytes) |
 
-Generate the encryption key with `openssl rand -hex 32` on any trusted terminal, or a password manager's secure random generator. Do not reuse the admin password as the encryption key.
+Generate an encryption key with `openssl rand -hex 32`. **Keep the existing `ENCRYPTION_KEY` unchanged** if encrypted provider keys already exist in Supabase.
 
-4. Deploy. Open the Vercel URL and log in with `ADMIN_PASSWORD`.
-5. Enter provider API keys in **API & Setup** inside the website. They are encrypted and saved in the Supabase `app_secrets` table.
+Push the project to GitHub, import it in Vercel and deploy. Log in using `ADMIN_PASSWORD`.
 
 ### 3. Provider keys
 
-| Provider | Required for | Where to create key |
+| Provider | Key | Purpose |
 |---|---|---|
-| Google Gemini | Script and storyboard | https://aistudio.google.com/app/apikey |
-| YouTube Data API v3 | YouTube trend discovery | https://console.cloud.google.com/apis/credentials |
-| SerpAPI | Google Trends related queries | https://serpapi.com/manage-api-key |
-| Agnes AI | AI video scenes | https://replicate.com/account/api-tokens |
-| FFmpeg / browserseitiger Videoschnitt | Assemble/render final MP4 | https://dashboard.shotstack.io/ |
-| Meta | Instagram Reels publishing | https://developers.facebook.com/ |
+| Google AI Studio | `GEMINI_API_KEY` | Reel scripts and storyboards |
+| Agnes AI | `AGNES_API_KEY` | Primary video generation |
+| BigModel / Zhipu | `BIGMODEL_API_KEY` | CogVideoX-Flash fallback |
+| Google Cloud | `YOUTUBE_API_KEY` | YouTube trend discovery |
+| SerpAPI | `SERPAPI_KEY` | Optional Google Trends data |
+| Meta | `META_ACCESS_TOKEN` | Optional Instagram publishing |
+| Meta | `META_IG_USER_ID` | Instagram Professional Account ID |
+| Meta | `META_GRAPH_VERSION` | Current Graph API version |
 
-At least Gemini, Agnes AI and FFmpeg / browserseitiger Videoschnitt are needed for the complete production flow. YouTube and SerpAPI are alternative/combined trend sources. Instagram keys are only needed when you want to publish.
+Agnes and BigModel are alternative video providers. Add both keys to enable fallback. If only BigModel is configured, it is used directly. Gemini and a video provider are required for the current workflow. Trend and Instagram keys are optional.
 
-### 4. Instagram setup
+### 4. Production flow
 
-1. Convert the Instagram account to Business or Creator.
-2. Create/configure a Meta developer app and add the Instagram API product.
-3. Obtain a token with the relevant Instagram content publishing permissions.
-4. Find the Instagram Professional Account ID and enter it as `META_IG_USER_ID`.
-5. Enter the token as `META_ACCESS_TOKEN`.
-6. Set `META_GRAPH_VERSION` to the currently supported Graph API version shown in Meta documentation.
-7. Ensure the final MP4 URL is publicly reachable over HTTPS.
+1. Search for trends in **Trend Radar**.
+2. Generate a script and scene plan with Gemini.
+3. Start video generation in **Video Studio**.
+4. The app submits one video task per scene to Agnes AI. If a scene task cannot be started there, it attempts BigModel.
+5. Poll the status until all clips are complete.
+6. **Important:** final assembly, voiceover, music and subtitles are not implemented yet in this version.
 
-### 5. Production flow
+## Security
 
-1. Open **Trend Radar**, search a niche or topic.
-2. Choose a trend and click **Reel-Idee**. Gemini saves a script and scene prompts.
-3. In **Video Studio**, click **KI-Clip starten**. Agnes AI creates each scene.
-4. Click **Status prüfen** until all scenes finish. The app then queues FFmpeg / browserseitiger Videoschnitt rendering.
-5. Click **Status prüfen** until the video is ready for review.
-6. Open the video and check it. Click **Freigeben**.
-7. Only then does **Auf Instagram** become available.
-
-## Security notes
-
-- Never put provider keys in frontend source code or `NEXT_PUBLIC_` variables.
+- Never put provider keys in frontend code or `NEXT_PUBLIC_` variables.
 - Never commit `.env` files.
-- Supabase service-role access is used only by server routes. No public RLS policies are created.
-- The session cookie is HTTP-only, secure in production and expires after 14 days.
-- Set a strong `ADMIN_PASSWORD` and protect access to your Vercel/Supabase accounts with MFA.
+- Supabase service-role access is server-only.
+- Provider keys are encrypted before being stored.
+- The app uses a private single-admin workspace, not a multi-user SaaS product.
 
 ## Local development
 
 ```bash
 cp .env.example .env.local
-# Fill all infrastructure values first
 npm install
 npm run dev
 ```
 
-This app is deployed as a Node.js Next.js app on Vercel. Do not deploy the `app` folder as a static GitHub Pages site: the API routes and secret encryption require a server runtime.
-
-
-## Kostenlose Videogenerierung
-
-Die bisherige Replicate-/Shotstack-Anbindung wurde durch Agnes AI ersetzt. Hinterlege `AGNES_API_KEY` unter **API & Setup**. Die App startet einen asynchronen `agnes-video-v2.0`-Auftrag und fragt ihn über `video_id` ab. Der aktuelle kostenlose Zugang ist begrenzt und kann sich ändern. Die derzeit integrierte Generierung liefert einen einzelnen Clip von rund 18 Sekunden; ein längeres Mehrszenen-Montage-Rendering ist in dieser Version noch nicht enthalten.
-
-Supabase-Migration erneut ausführen bzw. mindestens `alter table public.productions add column if not exists agnes_video_id text;` ausführen.
+This app requires a Node.js server runtime. It cannot be deployed as a static GitHub Pages site because its API routes and secret encryption need a server.
